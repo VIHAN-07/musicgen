@@ -6,6 +6,12 @@ __pycache__/
 # C extensions
 *.so
 
+# Trained model files (too large for git)
+models/saved_models/*.h5
+models/saved_models/*.keras
+models/saved_models/*.pkl
+models/saved_models/*.npz
+
 # Distribution / packaging
 .Python
 build/
