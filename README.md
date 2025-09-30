@@ -90,6 +90,14 @@ Then open http://localhost:5000 in your browser
 python src/generate.py --genre classical --tempo 120 --key C --duration 30
 ```
 
+## Process flow diagrams
+
+For an overview of how training, inference, and the web UI connect, see:
+- docs/process_flow.md (Mermaid diagrams rendered on GitHub)
+- docs/process_flow.txt (ASCII diagram and a Mermaid snippet)
+
+GitHub supports Mermaid in Markdown out of the box. Open `docs/process_flow.md` directly in GitHub to view the rendered diagrams. For local preview in VS Code, install the "Markdown Preview Mermaid Support" extension.
+
 ## Model Architecture
 
 The project uses an LSTM (Long Short-Term Memory) neural network to learn musical patterns and generate new sequences. The model processes MIDI data as sequences of notes with timing information.
