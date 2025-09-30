@@ -10,26 +10,26 @@ Local preview options (VS Code):
 
 ```mermaid
 flowchart TD
-  A[User (UI/CLI)] --> B[Flask API: src/web/app.py]
-  B <--> C[DualMusicGenerator: src/models]
-  C --> D[Saved Models: models/saved_models]
-  B --> E[Audio/MIDI utils: src/utils]
+  A[User UI and CLI] --> B[Flask API src web app py]
+  B <--> C[DualMusicGenerator src models]
+  C --> D[Saved Models models saved_models]
+  B --> E[Audio MIDI utils src utils]
 
   subgraph Training
-    T1[Raw MIDI: data/midi_files] --> T2[MidiProcessor]
+    T1[Raw MIDI data midi_files] --> T2[MidiProcessor]
     T2 --> T3[MusicDataLoader]
-    T3 --> T4[LSTM/GRU train: src/models/lstm_model.py]
-    T3 --> T5[Transformer train: train_new_transformer.py]
-    T4 --> T6[Save .h5 + mappings]
-    T5 --> T7[Save .keras + mappings]
+    T3 --> T4[LSTM GRU train src models lstm_model py]
+    T3 --> T5[Transformer train train_new_transformer py]
+    T4 --> T6[Save h5 and mappings]
+    T5 --> T7[Save keras and mappings]
   end
 
   subgraph Inference
-    B --> I1[/api/generate]
+    B --> I1[api generate]
     I1 --> C
-    C --> I2[generate_sequence]
+    C --> I2[generate sequence]
     I2 --> I3[write MIDI]
-    I3 --> I4[outputs/generated_*]
+    I3 --> I4[outputs generated]
   end
 ```
 
@@ -38,22 +38,22 @@ flowchart TD
 ```mermaid
 sequenceDiagram
   autonumber
-  participant U as User (Browser)
-  participant W as Flask Web (app.py)
+  participant U as User Browser
+  participant W as Flask Web app py
   participant G as DualMusicGenerator
   participant F as File System
 
-  U->>W: GET /
-  W-->>U: Render index.html
-  U->>W: GET /api/models/status
-  W-->>U: { currentModel: LSTM|Transformer }
-  U->>W: POST /api/models/switch { model }
-  W->>G: switch_model(model)
-  W-->>U: { ok }
-  U->>W: POST /api/generate { params }
-  W->>G: generate_sequence(...)
+  U->>W: GET root
+  W-->>U: Render index html
+  U->>W: GET api models status
+  W-->>U: currentModel LSTM or Transformer
+  U->>W: POST api models switch model
+  W->>G: switch model
+  W-->>U: ok
+  U->>W: POST api generate params
+  W->>G: generate sequence
   G->>F: write MIDI file
-  W-->>U: { path: outputs/generated_midi/... }
+  W-->>U: path outputs generated midi
 ```
 
 ## Notes

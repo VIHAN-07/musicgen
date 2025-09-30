@@ -98,6 +98,13 @@ For an overview of how training, inference, and the web UI connect, see:
 
 GitHub supports Mermaid in Markdown out of the box. Open `docs/process_flow.md` directly in GitHub to view the rendered diagrams. For local preview in VS Code, install the "Markdown Preview Mermaid Support" extension.
 
+Quick render test (should display a tiny diagram below on GitHub):
+
+```mermaid
+flowchart LR
+	A[Start] --> B[Render OK]
+```
+
 ## Model Architecture
 
 The project uses an LSTM (Long Short-Term Memory) neural network to learn musical patterns and generate new sequences. The model processes MIDI data as sequences of notes with timing information.
