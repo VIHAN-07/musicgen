@@ -204,6 +204,25 @@
             </div>
             <div class="card-body">
                 <form id="generation-form">
+                    <!-- Model Selection -->
+                    <div class="row mb-3">
+                        <div class="col-12">
+                            <label class="form-label">AI Model</label>
+                            <div class="btn-group w-100" role="group" aria-label="Model selection">
+                                <input type="radio" class="btn-check" name="model_type" id="lstm-model" value="LSTM" checked>
+                                <label class="btn btn-outline-primary" for="lstm-model">
+                                    <i class="fas fa-brain"></i> LSTM
+                                </label>
+                                
+                                <input type="radio" class="btn-check" name="model_type" id="transformer-model" value="Transformer">
+                                <label class="btn btn-outline-primary" for="transformer-model">
+                                    <i class="fas fa-robot"></i> Transformer
+                                </label>
+                            </div>
+                            <small class="text-muted">Choose between LSTM and Transformer neural networks</small>
+                        </div>
+                    </div>
+                    
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label for="genre" class="form-label">Genre</label>
@@ -420,6 +439,44 @@
                 const seedSection = document.getElementById('seed-section');
                 seedSection.style.display = this.checked ? 'block' : 'none';
             });
+            
+            // Model switching
+            document.querySelectorAll('input[name="model_type"]').forEach(radio => {
+                radio.addEventListener('change', function() {
+                    if (this.checked) {
+                        switchModelBackend(this.value);
+                    }
+                });
+            });
+        }
+        
+        async function switchModelBackend(modelType) {
+            try {
+                const response = await fetch('/api/models/switch', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        model_type: modelType
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    console.log(`Switched to ${data.current_model} model`);
+                    checkModelStatus(); // Refresh status
+                } else {
+                    showError(data.error || 'Failed to switch model');
+                    // Revert radio button
+                    checkModelStatus();
+                }
+            } catch (error) {
+                console.error('Error switching model:', error);
+                showError('Error switching model');
+                checkModelStatus();
+            }
         }
         
         async function checkModelStatus() {
@@ -429,21 +486,35 @@
                 
                 const statusDiv = document.getElementById('model-status');
                 
-                if (data.models_available > 0) {
+                if (data.available_models && data.available_models.length > 0) {
+                    // Update radio buttons to reflect backend state
+                    const currentModel = data.current_model;
+                    document.querySelectorAll('input[name="model_type"]').forEach(radio => {
+                        radio.checked = (radio.value === currentModel);
+                    });
+                    
                     statusDiv.innerHTML = `
                         <div class="row">
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <div class="stat-item">
-                                    <span class="stat-number">${data.models_available}</span>
+                                    <span class="stat-number">${data.available_models.length}</span>
                                     <div class="stat-label">Models Available</div>
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <div class="stat-item">
-                                    <span class="stat-number">
-                                        <i class="fas fa-${data.current_model_loaded ? 'check text-success' : 'times text-warning'}"></i>
+                                    <span class="stat-number text-success">
+                                        <i class="fas fa-robot"></i>
                                     </span>
-                                    <div class="stat-label">Model Loaded</div>
+                                    <div class="stat-label">Active: ${data.current_model}</div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="stat-item">
+                                    <span class="stat-number text-info">
+                                        ${data.available_models.join(', ')}
+                                    </span>
+                                    <div class="stat-label">Available Models</div>
                                 </div>
                             </div>
                         </div>
@@ -480,12 +551,14 @@
             
             try {
                 // Collect form data
+                const selectedModel = document.querySelector('input[name="model_type"]:checked');
                 const formData = {
                     genre: document.getElementById('genre').value,
                     tempo: parseInt(document.getElementById('tempo').value),
                     key: document.getElementById('key').value,
                     duration: parseInt(document.getElementById('duration').value),
                     temperature: parseFloat(document.getElementById('temperature').value),
+                    model_type: selectedModel ? selectedModel.value : 'LSTM',
                     use_seed: document.getElementById('use-seed').checked,
                     seed_notes: []
                 };

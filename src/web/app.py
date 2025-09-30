@@ -14,7 +14,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import config
-from models.music_generator import MusicGenerator
+from models.dual_music_generator import get_music_generator
 from utils.music_utils import MusicUtils
 from utils.audio_utils import AudioUtils
 
@@ -32,57 +32,38 @@ CORS(app)
 socketio = SocketIO(app, cors_allowed_origins="*")
 
 # Global variables
-music_generator = None
+music_generator = get_music_generator()
 audio_utils = AudioUtils()
 generation_in_progress = False
 
-def load_latest_model():
-    """Load the latest trained model."""
-    global music_generator
+def transpose_to_key(sequence, target_key):
+    """Transpose sequence to target key (simplified)."""
+    key_offsets = {
+        'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3,
+        'E': 4, 'F': 5, 'F#': 6, 'Gb': 6, 'G': 7, 'G#': 8,
+        'Ab': 8, 'A': 9, 'A#': 10, 'Bb': 10, 'B': 11
+    }
     
-    try:
-        # Find the latest model file
-        models_dir = config.MODELS_DIR
-        if not os.path.exists(models_dir):
-            logger.error(f"Models directory not found: {models_dir}")
-            return False
-        
-        model_files = [f for f in os.listdir(models_dir) if f.endswith('.h5')]
-        if not model_files:
-            logger.error("No trained models found")
-            return False
-        
-        # Get the latest model
-        latest_model = max(model_files, key=lambda x: os.path.getctime(os.path.join(models_dir, x)))
-        model_path = os.path.join(models_dir, latest_model)
-        
-        # Load note mappings
-        import pickle
-        processed_data_path = os.path.join(config.PROCESSED_DIR, 'processed_sequences.pkl')
-        if not os.path.exists(processed_data_path):
-            logger.error("Processed data not found. Please train a model first.")
-            return False
-        
-        with open(processed_data_path, 'rb') as f:
-            data = pickle.load(f)
-        
-        note_to_int = data['note_to_int']
-        int_to_note = data['int_to_note']
-        
-        # Initialize generator
-        music_generator = MusicGenerator(
-            model_path=model_path,
-            note_to_int=note_to_int,
-            int_to_note=int_to_note,
-            sequence_length=config.SEQUENCE_LENGTH
-        )
-        
-        logger.info(f"Loaded model: {latest_model}")
-        return True
-        
-    except Exception as e:
-        logger.error(f"Error loading model: {e}")
-        return False
+    offset = key_offsets.get(target_key, 0)
+    if offset == 0:
+        return sequence
+    
+    transposed = []
+    for note in sequence:
+        if note == 'REST':
+            transposed.append('REST')
+        else:
+            try:
+                note_num = int(note)
+                new_note = note_num + offset
+                if 21 <= new_note <= 108:
+                    transposed.append(str(new_note))
+                else:
+                    transposed.append(note)  # Keep original if out of range
+            except ValueError:
+                transposed.append(note)  # Keep complex notes as is
+    
+    return transposed
 
 @app.route('/')
 def index():
@@ -97,10 +78,6 @@ def generate_music():
     if generation_in_progress:
         return jsonify({'error': 'Generation already in progress'}), 429
     
-    if music_generator is None:
-        if not load_latest_model():
-            return jsonify({'error': 'No trained model available'}), 500
-    
     try:
         generation_in_progress = True
         
@@ -111,33 +88,41 @@ def generate_music():
         key = data.get('key', 'C')
         duration = int(data.get('duration', 30))
         temperature = float(data.get('temperature', 1.0))
+        model_type = data.get('model_type', music_generator.get_current_model())
         use_seed = data.get('use_seed', False)
         seed_notes = data.get('seed_notes', [])
+        
+        # Switch model if different from current
+        if model_type != music_generator.get_current_model():
+            try:
+                music_generator.switch_model(model_type)
+            except ValueError as e:
+                return jsonify({'error': str(e)}), 400
         
         # Calculate sequence length from duration and tempo
         quarter_notes_per_second = tempo / 60.0
         time_step = 0.25  # quarter note steps
         sequence_length = int(duration * quarter_notes_per_second / time_step)
+        sequence_length = min(sequence_length, 100)  # Reasonable limit
         
-        logger.info(f"Generating music: genre={genre}, tempo={tempo}, key={key}, duration={duration}s")
+        logger.info(f"Generating music: model={model_type}, genre={genre}, tempo={tempo}, key={key}, duration={duration}s")
         
         # Generate seed sequence if not provided
         if use_seed and seed_notes:
             seed_sequence = seed_notes
         else:
-            seed_sequence = music_generator.get_random_seed(length=config.SEQUENCE_LENGTH)
+            seed_sequence = None
         
-        # Generate music with genre style
-        generated_sequence = music_generator.generate_with_genre_style(
-            seed_sequence=seed_sequence,
-            genre=genre,
+        # Generate music
+        generated_sequence = music_generator.generate_sequence(
             length=sequence_length,
-            temperature=temperature
+            temperature=temperature,
+            seed=seed_sequence
         )
         
-        # Apply key constraint
+        # Apply key constraint (simple transposition)
         if key != 'C':
-            generated_sequence = music_generator._transpose_to_key(generated_sequence, key)
+            generated_sequence = transpose_to_key(generated_sequence, key)
         
         # Create output filename
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -167,6 +152,7 @@ def generate_music():
             'midi_file': f"/download/midi/{filename}.mid",
             'audio_file': f"/download/audio/{filename}.wav" if audio_success else None,
             'sequence_length': len(generated_sequence),
+            'model_used': music_generator.get_current_model(),
             'statistics': {
                 'total_events': stats['total_events'],
                 'total_notes': stats['total_notes'],
@@ -179,7 +165,8 @@ def generate_music():
                 'tempo': tempo,
                 'key': key,
                 'duration': duration,
-                'temperature': temperature
+                'temperature': temperature,
+                'model_type': model_type
             }
         }
         
@@ -194,10 +181,6 @@ def generate_music():
 @app.route('/api/generate_variations', methods=['POST'])
 def generate_variations():
     """Generate multiple variations of a piece."""
-    if music_generator is None:
-        if not load_latest_model():
-            return jsonify({'error': 'No trained model available'}), 500
-    
     try:
         data = request.json
         base_filename = data.get('base_filename')
@@ -247,28 +230,40 @@ def generate_variations():
 def model_status():
     """Get information about available models."""
     try:
-        models_dir = config.MODELS_DIR
-        model_files = [f for f in os.listdir(models_dir) if f.endswith('.h5')] if os.path.exists(models_dir) else []
-        
-        model_info = []
-        for model_file in model_files:
-            model_path = os.path.join(models_dir, model_file)
-            stats = os.stat(model_path)
-            model_info.append({
-                'filename': model_file,
-                'size': stats.st_size,
-                'created': datetime.fromtimestamp(stats.st_ctime).isoformat(),
-                'modified': datetime.fromtimestamp(stats.st_mtime).isoformat()
-            })
+        available_models = music_generator.get_available_models()
+        current_model = music_generator.get_current_model()
         
         return jsonify({
-            'models_available': len(model_files),
-            'models': model_info,
-            'current_model_loaded': music_generator is not None
+            'available_models': available_models,
+            'current_model': current_model,
+            'models_loaded': len(available_models)
         })
         
     except Exception as e:
         logger.error(f"Error getting model status: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/models/switch', methods=['POST'])
+def switch_model():
+    """Switch active model."""
+    try:
+        data = request.json
+        model_type = data.get('model_type')
+        
+        if not model_type:
+            return jsonify({'error': 'model_type required'}), 400
+        
+        music_generator.switch_model(model_type)
+        
+        return jsonify({
+            'success': True,
+            'current_model': music_generator.get_current_model()
+        })
+        
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        logger.error(f"Error switching model: {e}")
         return jsonify({'error': str(e)}), 500
 
 @app.route('/download/midi/<filename>')
@@ -358,8 +353,9 @@ def handle_real_time_generation(data):
         emit('error', {'message': str(e)})
 
 if __name__ == '__main__':
-    # Try to load model on startup
-    load_latest_model()
+    # Music generator is initialized globally
+    logger.info(f"Available models: {music_generator.get_available_models()}")
+    logger.info(f"Current model: {music_generator.get_current_model()}")
     
     # Run the app
     socketio.run(app, 
