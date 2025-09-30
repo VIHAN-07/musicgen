@@ -1,0 +1,12 @@
+Research Model Demonstration Results
+===================================
+
+Timestamp: 20250930_195009
+Model parameters: 3,421,314
+Generated samples: 3
+
+Theory Metrics:
+  scale_adherence: 1.0000
+  interval_quality: 0.6579
+  harmonic_coherence: 0.0163
+  overall_theory_score: 0.5581
