@@ -98,13 +98,30 @@ class DualMusicGenerator:
     def _load_transformer_model(self):
         """Load Transformer model."""
         try:
+            # Try loading the new transformer model first
+            new_transformer_files = ["transformer_model_new.keras"]
+            for filename in new_transformer_files:
+                model_path = self.models_dir / filename
+                if model_path.exists():
+                    try:
+                        # Import the new transformer model classes
+                        from .transformer_model import load_music_transformer
+                        self.transformer_model = load_music_transformer(str(model_path))
+                        if self.transformer_model is not None:
+                            logger.info(f"Loaded new Transformer model: {filename}")
+                            return
+                    except Exception as e:
+                        logger.warning(f"Failed to load new transformer {filename}: {e}")
+                        continue
+            
+            # Fallback to old transformer loading logic
             # Custom objects for transformer layers
             custom_objects = {
                 'PositionalEncoding': self._get_positional_encoding_class(),
                 'TransformerBlock': self._get_transformer_block_class()
             }
             
-            # Try transformer_native.keras first, then fallback to .h5
+            # Try transformer_native.keras, then fallback to .h5
             transformer_files = ["transformer_native.keras", "transformer_model.h5"]
             for filename in transformer_files:
                 model_path = self.models_dir / filename
@@ -112,7 +129,7 @@ class DualMusicGenerator:
                     try:
                         with tf.keras.utils.custom_object_scope(custom_objects):
                             self.transformer_model = tf.keras.models.load_model(str(model_path))
-                        logger.info(f"Loaded Transformer model: {filename}")
+                        logger.info(f"Loaded old Transformer model: {filename}")
                         return
                     except Exception as e:
                         logger.warning(f"Failed to load {filename}: {e}")
@@ -280,8 +297,16 @@ class DualMusicGenerator:
         if self.transformer_model is None:
             raise ValueError("Transformer model not loaded")
         
-        # Use transformer sequence length
-        seq_len = self.transformer_sequence_length
+        # Check if this is the new transformer model type
+        is_new_transformer = hasattr(self.transformer_model, '__class__') and \
+                           self.transformer_model.__class__.__name__ == 'MusicTransformer'
+        
+        if is_new_transformer:
+            # Use sequence length of 4 for new transformer
+            seq_len = 4
+        else:
+            # Use transformer sequence length for old models
+            seq_len = self.transformer_sequence_length
         
         # Prepare seed
         if seed is None:
@@ -298,13 +323,20 @@ class DualMusicGenerator:
             input_seq = np.array([generated[-seq_len:]])
             predictions = self.transformer_model.predict(input_seq, verbose=0)
             
-            # Handle different output shapes
-            if len(predictions.shape) == 3:
-                predictions = predictions[0, -1, :]  # Take last timestep
-            elif len(predictions.shape) == 2:
-                predictions = predictions[0, :]  # Take first batch item
+            if is_new_transformer:
+                # New transformer outputs (batch_size, vocab_size)
+                if len(predictions.shape) == 2:
+                    predictions = predictions[0]  # Take first batch item
+                else:
+                    predictions = predictions.flatten()
             else:
-                predictions = predictions.flatten()
+                # Old transformer handling
+                if len(predictions.shape) == 3:
+                    predictions = predictions[0, -1, :]  # Take last timestep
+                elif len(predictions.shape) == 2:
+                    predictions = predictions[0, :]  # Take first batch item
+                else:
+                    predictions = predictions.flatten()
             
             # Ensure we have the right vocab size
             if len(predictions) != self.vocab_size:

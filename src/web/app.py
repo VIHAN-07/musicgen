@@ -100,10 +100,11 @@ def generate_music():
                 return jsonify({'error': str(e)}), 400
         
         # Calculate sequence length from duration and tempo
-        quarter_notes_per_second = tempo / 60.0
+        # Each note has duration: time_step * (60.0 / tempo_bpm) seconds
         time_step = 0.25  # quarter note steps
-        sequence_length = int(duration * quarter_notes_per_second / time_step)
-        sequence_length = min(sequence_length, 100)  # Reasonable limit
+        note_duration_seconds = time_step * (60.0 / tempo)
+        sequence_length = int(duration / note_duration_seconds)
+        sequence_length = min(sequence_length, 500)  # Increased reasonable limit for longer sequences
         
         logger.info(f"Generating music: model={model_type}, genre={genre}, tempo={tempo}, key={key}, duration={duration}s")
         
