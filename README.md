@@ -1,5 +1,7 @@
 # AI Music Generation Project
 
+> **Research audit (2026-12-12):** [Corrected report](docs/research_documentation.md) · [Reproduction commands and raw evidence](audit/REPORT.md). The repository contains no real training corpus, and the original hybrid superiority/quality claims are unsupported. Legacy demos and shipped LSTM weights are not the verified hybrid experiment.
+
 A machine learning project that generates music based on user input using neural networks. Users can specify parameters like genre, tempo, key, and mood to generate unique musical compositions.
 
 ## Features

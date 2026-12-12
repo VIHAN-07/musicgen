@@ -140,12 +140,12 @@ class MidiProcessor:
             return []
         
         # Find the total duration
-        max_time = max(note['offset'] + note['duration'] for note in notes if 'offset' in note)
-        if max_time == 0:
-            max_time = max(note['end'] for note in notes if 'end' in note)
+        max_time = max(note['offset'] + note['duration'] if 'offset' in note else note['end'] for note in notes)
         
         # Create time grid
-        time_steps = np.arange(0, max_time + time_step, time_step)
+        if time_step <= 0:
+            raise ValueError("time_step must be positive")
+        time_steps = np.arange(0, max_time, time_step)
         sequence = []
         
         for time_point in time_steps:

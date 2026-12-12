@@ -1,5 +1,7 @@
 # Quick Start Guide
 
+> Historical application demo instructions, not a research protocol. Use [audit/REPORT.md](audit/REPORT.md) for reproducible experiments.
+
 This guide will help you get started with the AI Music Generator quickly.
 
 ## Prerequisites

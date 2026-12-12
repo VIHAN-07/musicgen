@@ -108,18 +108,16 @@ class MusicDataLoader:
         
         logger.info(f"Loaded {len(sequences)} sequences with vocab size {self.vocab_size}")
         
-        # Create training sequences
-        X, y = self.create_sequences(sequences, self.note_to_int)
-        
-        # Split into train, validation, and test sets
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=test_size, random_state=42
-        )
-        
-        X_train, X_val, y_train, y_val = train_test_split(
-            X_train, y_train, test_size=validation_size, random_state=42
-        )
-        
+        # Split unique source sequences before overlapping windows are constructed.
+        sequences = list(dict.fromkeys(tuple(seq) for seq in sequences))
+        train_pieces, test_pieces = train_test_split(sequences, test_size=test_size, random_state=42)
+        train_pieces, val_pieces = train_test_split(train_pieces, test_size=validation_size, random_state=42)
+        X_train, y_train = self.create_sequences(train_pieces, self.note_to_int)
+        X_val, y_val = self.create_sequences(val_pieces, self.note_to_int)
+        X_test, y_test = self.create_sequences(test_pieces, self.note_to_int)
+        if min(len(X_train), len(X_val), len(X_test)) == 0:
+            raise ValueError("insufficient independent pieces for nonempty training, validation and test windows")
+
         logger.info(f"Data splits - Train: {len(X_train)}, Val: {len(X_val)}, Test: {len(X_test)}")
         
         return {

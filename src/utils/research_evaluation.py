@@ -16,8 +16,6 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from scipy import stats
 from scipy.stats import entropy
-import librosa
-import music21
 from collections import Counter
 import pandas as pd
 from typing import List, Dict, Tuple, Optional
@@ -32,6 +30,8 @@ class AdvancedMusicMetrics:
     
     def __init__(self, vocab_size: int = 128):
         self.vocab_size = vocab_size
+        if vocab_size != 128:
+            raise ValueError("pitch metrics require literal MIDI pitches 0..127")
         
         # Musical scales and modes
         self.scales = {
@@ -68,7 +68,7 @@ class AdvancedMusicMetrics:
             
             for seq in sequences:
                 scale_notes_set = set(scale_notes)
-                seq_notes = [note % 12 for note in seq if note > 0]  # Remove padding
+                seq_notes = [note % 12 for note in seq if 0 <= note < 128]  # 0 is a valid MIDI pitch
                 
                 if len(seq_notes) == 0:
                     continue
@@ -91,7 +91,7 @@ class AdvancedMusicMetrics:
         all_intervals = []
         
         for seq in sequences:
-            seq_clean = [note for note in seq if note > 0]
+            seq_clean = [note for note in seq if 0 <= note < 128]
             if len(seq_clean) < 2:
                 continue
             
@@ -106,10 +106,9 @@ class AdvancedMusicMetrics:
         
         # Calculate interval distribution metrics
         metrics = {
-            'step_ratio': (interval_counts.get(1, 0) + interval_counts.get(-1, 0)) / total_intervals,
-            'skip_ratio': (interval_counts.get(2, 0) + interval_counts.get(-2, 0)) / total_intervals,
-            'leap_ratio': sum(interval_counts.get(i, 0) for i in range(-12, 13) 
-                            if abs(i) > 3) / total_intervals,
+            'step_ratio': sum(count for i,count in interval_counts.items() if 1<=abs(i)<=2) / total_intervals,
+            'skip_ratio': sum(count for i,count in interval_counts.items() if 3<=abs(i)<=4) / total_intervals,
+            'leap_ratio': sum(count for i,count in interval_counts.items() if abs(i)>=5) / total_intervals,
             'mean_interval': np.mean(np.abs(all_intervals)),
             'interval_entropy': entropy(list(interval_counts.values())),
             'unison_ratio': interval_counts.get(0, 0) / total_intervals
@@ -123,8 +122,7 @@ class AdvancedMusicMetrics:
         Analyze rhythmic patterns and regularity
         """
         if note_durations is None:
-            # Assume equal durations if not provided
-            note_durations = [np.ones(len(seq)) for seq in sequences]
+            return {}  # Pitch-only sequences do not identify rhythm.
         
         rhythm_metrics = {}
         
@@ -151,7 +149,7 @@ class AdvancedMusicMetrics:
                 continue
             
             # Simple beat analysis (every 4 notes = 1 measure)
-            for i in range(0, len(seq) - 4, 4):
+            for i in range(0, len(seq) - 3, 4):
                 measure_notes = seq[i:i+4]
                 measure_durations = durations[i:i+4]
                 
@@ -176,75 +174,15 @@ class AdvancedMusicMetrics:
         return rhythm_metrics
     
     def analyze_harmonic_progressions(self, sequences: List[np.ndarray]) -> Dict[str, float]:
-        """
-        Analyze harmonic progressions in generated music
-        """
-        progression_scores = {}
-        
-        for prog_name, prog_intervals in self.common_progressions.items():
-            matches = 0
-            total_checks = 0
-            
-            for seq in sequences:
-                seq_clean = [note for note in seq if note > 0]
-                if len(seq_clean) < len(prog_intervals):
-                    continue
-                
-                # Check for progression patterns
-                for i in range(len(seq_clean) - len(prog_intervals) + 1):
-                    segment = seq_clean[i:i + len(prog_intervals)]
-                    
-                    # Normalize to root position
-                    normalized = [(note - segment[0]) % 12 for note in segment]
-                    
-                    # Check if matches progression (allowing inversions)
-                    if self._matches_progression(normalized, prog_intervals):
-                        matches += 1
-                    
-                    total_checks += 1
-            
-            progression_scores[prog_name] = matches / max(total_checks, 1)
-        
-        return progression_scores
-    
-    def _matches_progression(self, normalized_seq: List[int], 
-                           progression: List[int], tolerance: int = 1) -> bool:
-        """Check if a sequence matches a chord progression within tolerance"""
-        if len(normalized_seq) != len(progression):
-            return False
-        
-        for actual, expected in zip(normalized_seq, progression):
-            if abs(actual - expected) > tolerance:
-                return False
-        
-        return True
-    
+        """Unavailable for monophonic pitches: chord labels/voicings were not observed."""
+        return {}
+
     def calculate_music_theory_score(self, sequences: List[np.ndarray]) -> Dict[str, float]:
-        """
-        Calculate comprehensive music theory adherence score
-        """
-        # Scale adherence
+        """Legacy API name; returns descriptive C-major pitch adherence, not musical quality."""
         scale_scores = self.analyze_scale_adherence(sequences)
-        best_scale_score = max(scale_scores.values()) if scale_scores else 0
-        
-        # Interval patterns
         interval_metrics = self.analyze_interval_patterns(sequences)
-        
-        # Harmonic progressions
-        progression_scores = self.analyze_harmonic_progressions(sequences)
-        avg_progression_score = np.mean(list(progression_scores.values())) if progression_scores else 0
-        
-        # Combined music theory score
-        theory_score = {
-            'scale_adherence': best_scale_score,
-            'interval_quality': 1.0 - min(interval_metrics.get('leap_ratio', 1.0), 1.0),
-            'harmonic_coherence': avg_progression_score,
-            'overall_theory_score': (best_scale_score + 
-                                   (1.0 - min(interval_metrics.get('leap_ratio', 1.0), 1.0)) +
-                                   avg_progression_score) / 3
-        }
-        
-        return theory_score
+        return {"c_major_pitch_fraction": float(scale_scores.get("major",0)),
+                "small_interval_fraction": float(1.0-interval_metrics["leap_ratio"]) if interval_metrics else 0.0}
 
 class ModelComparison:
     """
@@ -335,8 +273,8 @@ class ModelComparison:
             return {}
         
         # KL divergence
-        gen_dist = np.histogram(gen_notes, bins=128, range=(0, 127), density=True)[0]
-        ref_dist = np.histogram(ref_notes, bins=128, range=(0, 127), density=True)[0]
+        gen_dist = np.bincount(gen_notes.astype(int),minlength=128).astype(float)
+        ref_dist = np.bincount(ref_notes.astype(int),minlength=128).astype(float)
         
         # Add small epsilon to avoid log(0)
         epsilon = 1e-10
@@ -346,12 +284,11 @@ class ModelComparison:
         kl_divergence = stats.entropy(gen_dist, ref_dist)
         
         # Statistical tests
-        ks_statistic, ks_p_value = stats.ks_2samp(gen_notes, ref_notes)
+        ks_statistic = stats.ks_2samp(gen_notes, ref_notes).statistic  # descriptive only; pitches are dependent
         
         return {
             'kl_divergence': kl_divergence,
             'ks_statistic': ks_statistic,
-            'ks_p_value': ks_p_value,
             'distributional_similarity': 1.0 / (1.0 + kl_divergence)  # Normalized similarity
         }
     
@@ -386,7 +323,7 @@ class ModelComparison:
             <h1>Music Generation Model Comparison Report</h1>
             <div class="summary">
                 <h2>Executive Summary</h2>
-                <p>This report provides a comprehensive comparison of music generation models across multiple dimensions including basic statistical metrics, music theory adherence, diversity measures, and similarity to reference data.</p>
+                <p>This report provides a comprehensive comparison of music generation models across multiple dimensions including basic statistical metrics, descriptive pitch statistics, diversity measures, and similarity to reference data.</p>
             </div>
         """
         
@@ -428,7 +365,8 @@ def evaluate_research_model(model_path: str, test_data: np.ndarray,
     Comprehensive evaluation of a research model
     """
     print(f"Loading model from {model_path}...")
-    model = keras.models.load_model(model_path)
+    from src.models import research_hybrid_model  # register Keras custom layers
+    model = keras.models.load_model(model_path, compile=False)
     
     print("Generating test samples...")
     # Generate samples for evaluation
@@ -460,7 +398,7 @@ def evaluate_research_model(model_path: str, test_data: np.ndarray,
     os.makedirs(output_dir, exist_ok=True)
     
     with open(f"{output_dir}/evaluation_results.json", 'w') as f:
-        json.dump(evaluation_results, f, indent=2)
+        json.dump(evaluation_results, f, indent=2, default=lambda x: x.item() if isinstance(x,np.generic) else str(x))
     
     # Create visualizations
     create_evaluation_plots(evaluation_results, output_dir)
@@ -488,7 +426,7 @@ def create_evaluation_plots(results: Dict, output_dir: str):
         plt.close()
     
     # Theory metrics radar chart
-    if 'theory_metrics' in results:
+    if results.get('theory_metrics'):
         theory_metrics = results['theory_metrics']
         categories = list(theory_metrics.keys())
         values = list(theory_metrics.values())
@@ -503,7 +441,7 @@ def create_evaluation_plots(results: Dict, output_dir: str):
         ax.set_xticks(angles[:-1])
         ax.set_xticklabels(categories)
         ax.set_ylim(0, 1)
-        plt.title('Music Theory Metrics', y=1.08)
+        plt.title('Descriptive pitch metrics (not music quality)', y=1.08)
         plt.savefig(f"{output_dir}/theory_metrics_radar.png", dpi=300)
         plt.close()
     

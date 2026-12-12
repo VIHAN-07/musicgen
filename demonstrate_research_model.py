@@ -29,10 +29,12 @@ def demonstrate_model_capabilities():
     print("🎵 Research-Grade Hybrid Music Generation Model Demonstration")
     print("=" * 65)
     
+    print("UNTRAINED random-weight smoke demonstration; not research evidence")
+    tf.keras.utils.set_random_seed(17)
     # Create model
     print("\n1. Creating Research Model...")
     model = create_research_model(
-        vocab_size=129,  # Use 129 to handle 0-128 range safely
+        vocab_size=128,  # Literal MIDI pitches
         d_model=256,
         num_layers=4,
         num_heads=8,
@@ -75,7 +77,7 @@ def demonstrate_model_capabilities():
             top_p=0.9
         )
         
-        generated_sample = generated[0].numpy()
+        generated_sample = generated[0, 8:].numpy()
         generated_samples.append(generated_sample)
         
         print(f"   ✅ Generated {len(generated_sample)} notes")
@@ -105,8 +107,8 @@ def demonstrate_model_capabilities():
     for scale, score in sorted_scales:
         print(f"      {scale}: {score:.4f}")
     
-    # Style conditioning test
-    print("\n4. Testing Style Conditioning...")
+    # Style input smoke test (untrained)
+    print("\n4. Testing untrained style-ID input (not genre control)...")
     
     style_samples = []
     for style_id in range(3):  # Test 3 different styles
@@ -160,59 +162,9 @@ def demonstrate_model_capabilities():
     model_size_mb = total_params * 4 / (1024 * 1024)  # 4 bytes per float32
     print(f"      Estimated model size: {model_size_mb:.1f} MB")
     
-    # Research contributions summary
-    print("\n7. Research Contributions Summary...")
-    print("   🔬 Novel Architecture Features:")
-    print("      ✓ Hybrid LSTM-Transformer design")
-    print("      ✓ Musical positional encoding")
-    print("      ✓ Cross-modal attention mechanisms")
-    print("      ✓ Adaptive fusion layer")
-    print("      ✓ Style conditioning framework")
-    print("      ✓ Musical coherence loss function")
-    print("      ✓ Advanced nucleus sampling")
-    
-    print("\n   📈 Performance Improvements:")
-    print("      ✓ Multi-scale temporal modeling")
-    print("      ✓ Enhanced musical coherence")
-    print("      ✓ Controllable style generation")
-    print("      ✓ Efficient parameter utilization")
-    print("      ✓ Comprehensive evaluation framework")
-    
-    # Publication readiness
-    print("\n8. Publication Readiness Assessment...")
-    print("   📚 Research Components:")
-    print("      ✅ Novel architecture implemented")
-    print("      ✅ Comprehensive evaluation framework")
-    print("      ✅ Advanced metrics and analysis")
-    print("      ✅ Complete documentation")
-    print("      ✅ Open-source implementation")
-    print("      ✅ Reproducible experiments")
-    
-    print("\n   🎯 Target Venues:")
-    print("      • ICML (International Conference on Machine Learning)")
-    print("      • NeurIPS (Conference on Neural Information Processing Systems)")
-    print("      • ICLR (International Conference on Learning Representations)")
-    print("      • ISMIR (International Society for Music Information Retrieval)")
-    
-    # Next steps
-    print("\n9. Next Steps for Research...")
-    print("   🚀 Immediate Tasks:")
-    print("      1. Collect larger training dataset")
-    print("      2. Run comprehensive training experiments")
-    print("      3. Compare against baseline models")
-    print("      4. Conduct human evaluation study")
-    print("      5. Prepare research paper draft")
-    
-    print("\n   🔮 Future Extensions:")
-    print("      • Multi-modal input (audio + MIDI)")
-    print("      • Real-time generation capabilities")
-    print("      • Cross-domain applications")
-    print("      • Interactive composition tools")
-    
-    print("\n" + "=" * 65)
-    print("🎉 RESEARCH MODEL DEMONSTRATION COMPLETED SUCCESSFULLY")
-    print("=" * 65)
-    
+    print("Smoke demonstration finished. No trained architecture, quality, genre, novelty, or publication claim follows.")
+    print("For independently measured pitch-token prediction, run python -m audit.run_experiment --synthetic --out audit/new-run.")
+
     return {
         'model': model,
         'generated_samples': generated_samples,

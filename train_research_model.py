@@ -25,9 +25,8 @@ from typing import Dict, List, Tuple, Optional
 # Add the project root to the path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from models.research_hybrid_model import ResearchHybridMusicModel, create_research_model, MusicGenerationLoss
-from preprocessing.data_loader import load_sequences
-from utils.music_utils import sequences_to_midi
+from src.models.research_hybrid_model import ResearchHybridMusicModel, create_research_model, MusicGenerationLoss
+from src.preprocessing.midi_processor import MidiProcessor
 
 class ResearchMetrics:
     """
@@ -42,8 +41,6 @@ class ResearchMetrics:
         
         for i in range(0, len(test_data), batch_size):
             batch = test_data[i:i+batch_size]
-            if len(batch) < 2:
-                continue
                 
             inputs = batch[:, :-1]
             targets = batch[:, 1:]
@@ -56,6 +53,8 @@ class ResearchMetrics:
             total_loss += tf.reduce_sum(loss)
             total_tokens += tf.size(targets)
         
+        if int(total_tokens) == 0:
+            raise ValueError("no target tokens for perplexity")
         avg_loss = total_loss / tf.cast(total_tokens, tf.float32)
         perplexity = tf.exp(avg_loss)
         
@@ -175,41 +174,9 @@ class ResearchTrainer:
         """Load and prepare training data"""
         print("Loading training data...")
         
-        # Load sequences
-        data_path = self.data_config.get('data_path', 'data/processed/sequences.npy')
-        if os.path.exists(data_path):
-            sequences = np.load(data_path, allow_pickle=True)
-        else:
-            # Fallback to data loader
-            sequences, _ = load_sequences(self.data_config.get('midi_dir', 'data/midi_files'))
-        
-        # Prepare training data
-        sequence_length = self.training_config.get('sequence_length', 50)
-        
-        X, y = [], []
-        for seq in sequences:
-            if len(seq) < sequence_length + 1:
-                continue
-            for i in range(len(seq) - sequence_length):
-                X.append(seq[i:i + sequence_length])
-                y.append(seq[i + 1:i + sequence_length + 1])
-        
-        X = np.array(X)
-        y = np.array(y)
-        
-        # Train/validation split
-        split_idx = int(0.8 * len(X))
-        
-        self.X_train = X[:split_idx]
-        self.y_train = y[:split_idx]
-        self.X_val = X[split_idx:]
-        self.y_val = y[split_idx:]
-        
-        print(f"Training samples: {len(self.X_train)}")
-        print(f"Validation samples: {len(self.X_val)}")
-        
-        return self.X_train, self.y_train, self.X_val, self.y_val
-    
+        raise RuntimeError("Legacy trainer is retired for research: use python -m audit.run_experiment. "
+                           "It requires piece-level train/validation/test separation and explicit provenance.")
+
     def create_callbacks(self):
         """Create training callbacks"""
         callbacks = []
@@ -304,7 +271,7 @@ class ResearchTrainer:
         for i, seq in enumerate(generated_sequences):
             try:
                 midi_file = f"{self.experiment_dir}/samples/epoch_{epoch:02d}_sample_{i}.mid"
-                sequences_to_midi([seq], midi_file)
+                raise NotImplementedError("legacy MIDI export retired; use the audited pitch-token pipeline")
             except Exception as e:
                 print(f"Error saving MIDI sample: {e}")
     
@@ -423,62 +390,10 @@ class ResearchTrainer:
         return self.model, self.history
 
 def main():
-    """Main training function"""
-    parser = argparse.ArgumentParser(description='Train Research Hybrid Music Model')
-    
-    parser.add_argument('--epochs', type=int, default=50, help='Number of training epochs')
-    parser.add_argument('--batch_size', type=int, default=32, help='Batch size')
-    parser.add_argument('--learning_rate', type=float, default=0.001, help='Learning rate')
-    parser.add_argument('--d_model', type=int, default=256, help='Model dimension')
-    parser.add_argument('--num_layers', type=int, default=4, help='Number of layers')
-    parser.add_argument('--num_heads', type=int, default=8, help='Number of attention heads')
-    parser.add_argument('--lstm_units', type=int, default=256, help='LSTM units')
-    parser.add_argument('--dropout_rate', type=float, default=0.1, help='Dropout rate')
-    parser.add_argument('--sequence_length', type=int, default=50, help='Sequence length')
-    parser.add_argument('--vocab_size', type=int, default=128, help='Vocabulary size')
-    parser.add_argument('--data_path', type=str, default='data/processed/sequences.npy', 
-                       help='Path to training data')
-    
-    args = parser.parse_args()
-    
-    # Configuration
-    model_config = {
-        'vocab_size': args.vocab_size,
-        'd_model': args.d_model,
-        'num_layers': args.num_layers,
-        'num_heads': args.num_heads,
-        'lstm_units': args.lstm_units,
-        'dropout_rate': args.dropout_rate,
-    }
-    
-    training_config = {
-        'epochs': args.epochs,
-        'batch_size': args.batch_size,
-        'learning_rate': args.learning_rate,
-        'sequence_length': args.sequence_length,
-        'early_stopping_patience': 10,
-    }
-    
-    data_config = {
-        'data_path': args.data_path,
-        'midi_dir': 'data/midi_files',
-    }
-    
-    # Create and run trainer
-    trainer = ResearchTrainer(model_config, training_config, data_config)
-    model, history = trainer.train()
-    
-    print("\n" + "="*60)
-    print("RESEARCH MODEL TRAINING COMPLETED")
-    print("="*60)
-    print(f"Final validation loss: {history['val_loss'][-1]:.4f}")
-    print(f"Final validation accuracy: {history['val_accuracy'][-1]:.4f}")
-    if history['perplexity']:
-        print(f"Final perplexity: {history['perplexity'][-1]:.4f}")
-        print(f"Final coherence: {history['coherence'][-1]:.4f}")
-        print(f"Final diversity: {history['diversity'][-1]:.4f}")
-    print(f"Model parameters: {model.count_params():,}")
-    print("="*60)
+    import sys
+    print("Legacy research CLI is retired. See docs/research_documentation.md.", file=sys.stderr)
+    print("Use: python -m audit.run_experiment --synthetic --out audit/new-run", file=sys.stderr)
+    raise SystemExit(2)
 
 if __name__ == "__main__":
     main()
