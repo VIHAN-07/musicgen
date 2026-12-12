@@ -1,128 +1,141 @@
-# AI Music Generation Project
+# MusicGen — Hybrid LSTM–Transformer for Symbolic Music
 
-> **Research audit (2026-12-12):** [Corrected report](docs/research_documentation.md) · [Reproduction commands and raw evidence](audit/REPORT.md). The repository contains no real training corpus, and the original hybrid superiority/quality claims are unsupported. Legacy demos and shipped LSTM weights are not the verified hybrid experiment.
+An experimental machine-learning project for next-pitch prediction and symbolic music generation, built with Python, TensorFlow and Keras. It combines recurrent sequence modeling and causal attention, then evaluates the hybrid against simpler neural and statistical baselines.
 
-A machine learning project that generates music based on user input using neural networks. Users can specify parameters like genre, tempo, key, and mood to generate unique musical compositions.
+**Status:** Reproducible research prototype · 12 automated tests passed · CPU benchmark completed on synthetic data.
 
-## Features
+[Technical report](docs/research_documentation.md) · [Reproducibility report](audit/REPORT.md) · [Experimental results](audit/results/) · [Legacy application guide](QUICKSTART.md)
 
-- **User Input Interface**: Web-based UI for specifying music parameters
-- **Neural Network Models**: LSTM-based architecture for sequence generation
-- **Multiple Output Formats**: Generate MIDI files and audio playback
-- **Customizable Parameters**: Control genre, tempo, key, duration, and complexity
-- **Real-time Generation**: Generate music in real-time based on user preferences
+## Overview
 
-## Project Structure
+Given a sequence of MIDI pitches, the research model predicts a probability distribution over the next pitch. The project investigates whether a parallel LSTM–Transformer architecture with cross-attention and learned fusion improves predictive performance.
 
-```
-musicgn/
-├── src/
-│   ├── models/
-│   │   ├── __init__.py
-│   │   ├── lstm_model.py
-│   │   └── music_generator.py
-│   ├── preprocessing/
-│   │   ├── __init__.py
-│   │   ├── midi_processor.py
-│   │   └── data_loader.py
-│   ├── utils/
-│   │   ├── __init__.py
-│   │   ├── music_utils.py
-│   │   └── audio_utils.py
-│   ├── web/
-│   │   ├── __init__.py
-│   │   ├── app.py
-│   │   └── routes.py
-│   ├── train.py
-│   └── generate.py
-├── data/
-│   ├── midi_files/
-│   └── processed/
-├── models/
-│   └── saved_models/
-├── outputs/
-│   ├── generated_midi/
-│   └── generated_audio/
-├── static/
-│   ├── css/
-│   ├── js/
-│   └── audio/
-├── templates/
-│   └── index.html
-├── requirements.txt
-├── config.py
-└── README.md
-```
+The repository contains two separate components:
 
-## Installation
+- **Audited research pipeline:** reproducible next-pitch training, baseline comparisons, ablation studies, evaluation and logging.
+- **Legacy music application:** an LSTM-based MIDI generation demo, with command-line tools and a Flask/Socket.IO interface. Its supplied weights and GUI are not evidence of the research hybrid's performance.
 
-1. Clone the repository:
-```bash
-git clone <repository_url>
-cd musicgn
-```
-
-2. Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-3. Download sample MIDI files to the `data/midi_files/` directory for training
-
-## Usage
-
-### Training the Model
-
-1. Place MIDI files in `data/midi_files/`
-2. Run the training script:
-```bash
-python src/train.py
-```
-
-### Generating Music
-
-#### Web Interface
-```bash
-python src/web/app.py
-```
-Then open http://localhost:5000 in your browser
-
-#### Command Line
-```bash
-python src/generate.py --genre classical --tempo 120 --key C --duration 30
-```
-
-## Process flow diagrams
-
-For an overview of how training, inference, and the web UI connect, see:
-- docs/process_flow.md (Mermaid diagrams rendered on GitHub)
-- docs/process_flow.txt (ASCII diagram and a Mermaid snippet)
-
-GitHub supports Mermaid in Markdown out of the box. Open `docs/process_flow.md` directly in GitHub to view the rendered diagrams. For local preview in VS Code, install the "Markdown Preview Mermaid Support" extension.
-
-Quick render test (should display a tiny diagram below on GitHub):
+## Architecture
 
 ```mermaid
-flowchart LR
-	A[Start] --> B[Render OK]
+flowchart TD
+    A["Input: MIDI pitch IDs 0–127"] --> B["Shared embeddings + positional encoding"]
+    B --> C["LSTM branch"]
+    B --> D["Causal Transformer branch"]
+    C --> E["Causal cross-attention (LSTM queries)"]
+    D --> E
+    C --> F["Gated fusion"]
+    E --> F
+    F --> G["Output projection: next-pitch logits"]
+    G --> H["Cross-entropy training"]
+    G --> I["Top-k / nucleus sampling"]
 ```
 
-## Model Architecture
+The research architecture supports:
 
-The project uses an LSTM (Long Short-Term Memory) neural network to learn musical patterns and generate new sequences. The model processes MIDI data as sequences of notes with timing information.
+- Parallel LSTM and causal Transformer branches.
+- One-way cross-attention and adaptive fusion.
+- Optional four-position phase encoding (token position, **not** validated musical meter).
+- Seeded sampling with bounded context and top-k/top-p filtering.
+- Group-aware train/validation/test splitting before extracting windows.
+- Per-run configuration, training curves, held-out loss and reproducible raw results.
 
-## Configuration
+Style IDs are optional in the model interface; style conditioning is disabled in the verified experiment. The research representation is pitch-only, not full polyphonic or rhythmic music.
 
-Edit `config.py` to adjust model parameters, file paths, and generation settings.
+## Quick start — reproducible benchmark
 
-## Contributing
+The verified environment is **Python 3.12 on Linux with TensorFlow CPU 2.20.0**. A GPU is not required for the small experiment. Windows users can use WSL2 or adapt the virtual-environment activation command for PowerShell.
 
-1. Fork the repositoryi am
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Create a Pull Request
+```bash
+git clone https://github.com/VIHAN-07/musicgen.git
+cd musicgen
 
-## License
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-audit.txt
 
-This project is licensed under the MIT License.
+TF_ENABLE_ONEDNN_OPTS=0 TF_NUM_INTRAOP_THREADS=2 TF_NUM_INTEROP_THREADS=1 python -m pytest -q tests/test_research_audit.py
+
+python -m audit.run_experiment --synthetic --out audit/local-run --epochs 3 --seeds 17 29 43
+```
+
+For PowerShell, activate with `.venv\Scripts\Activate.ps1` and set environment variables separately. The experiment requires a new output directory; choose another name when rerunning. See [audit/REPORT.md](audit/REPORT.md) for the repeatability check, exact dependency versions, GPU setup and local RTX 3050 continuation protocol.
+
+## Experimental results
+
+The completed benchmark uses **60 artificial pitch sequences**, divided into 42 training, 9 validation and 9 test source groups. All six neural variants use the same split and three initialization seeds. Four deterministic baselines are included.
+
+| Model / baseline | Test mean NLL ↓ | Perplexity ↓ | Parameters |
+|---|---:|---:|---:|
+| Uniform | 4.8520 | 128.00 | — |
+| Unigram | 3.5632 | 35.28 | — |
+| Bigram | 4.5535 | 94.96 | — |
+| Period-4 copy | 1.7150 | 5.56 | — |
+| LSTM | 3.8156 | 45.41 | 18,528 |
+| Transformer | 3.7965 | 44.54 | 21,856 |
+| **Hybrid** | **3.7988** | **44.65** | **36,705** |
+| Hybrid without cross-attention | 3.7948 | 44.47 | 32,481 |
+| Hybrid without phase encoding | 3.8055 | 44.95 | 36,705 |
+| Hybrid with fixed fusion | 3.8252 | 45.84 | 35,520 |
+
+NLL is mean next-token negative log-likelihood; perplexity is exp(mean NLL). Lower is better. See the [full technical report](docs/research_documentation.md) for seed variability, experimental settings and caveats.
+
+**Interpretation:** The hybrid did not establish a consistent advantage over the Transformer, the no-cross-attention ablation, or the tuned unigram. The motif-copy baseline is particularly strong because it exploits the deliberately artificial motif structure. These results show that the evaluation pipeline works, not that the hybrid produces better real-world music. Parameter counts differ, so this is not a compute-matched superiority test.
+
+The repeat run produced identical per-window numerical results in the audited environment. Cross-platform floating-point identity is not guaranteed.
+
+## Repository structure
+
+```text
+musicgen/
+├── src/
+│   ├── models/                 # Hybrid, LSTM, Transformer and generation
+│   ├── preprocessing/          # MIDI processing and data loading
+│   ├── utils/                  # Evaluation and music/audio utilities
+│   ├── web/app.py              # Legacy Flask interface
+│   ├── train.py                # Legacy trainer
+│   └── generate.py             # Legacy CLI
+├── audit/
+│   ├── run_experiment.py       # Verified experiment entry point
+│   ├── REPORT.md               # Protocol, limitations and environment
+│   └── results/                # Manifest, per-window data and training logs
+├── tests/test_research_audit.py
+├── docs/research_documentation.md
+├── data/processed/             # Tiny historical fixture, not a corpus
+├── models/saved_models/        # Historical LSTM checkpoints
+├── requirements-audit.txt      # Pinned audit dependencies
+└── requirements.txt           # Legacy/application dependencies
+```
+
+## Legacy MIDI generation demo
+
+For the historical application, use a separate virtual environment and install `requirements.txt`. From the repository root:
+
+```bash
+python -m pip install -r requirements.txt
+python src/generate.py --list-models
+python src/generate.py --genre classical --tempo 120 --key C --duration 30
+python src/web/app.py
+```
+
+Open the local web address printed by the server. The legacy LSTM generation smoke test succeeded in the audit; the full GUI was not browser-validated. No trained Transformer or research-hybrid checkpoint is included. Genre and other interface controls should not be confused with empirically verified style conditioning. See [QUICKSTART.md](QUICKSTART.md) for the historical demo instructions.
+
+## Limitations and next steps
+
+- The repository's original training fixture has only three four-token sequences. It is not a usable real-music training corpus.
+- The audit establishes pitch-token software behavior, not rhythm, harmony, polyphony, musical quality, human preference, genre control or long-range coherence.
+- The exact architecture's scientific novelty and superiority have not been established.
+- Future experiments need a licensed and versioned real symbolic corpus, independent source groups, compute-matched baselines, a stronger musical representation and evaluation on a sufficiently large held-out set.
+
+## Documentation and evidence
+
+| File | Purpose |
+|---|---|
+| [Technical report](docs/research_documentation.md) | Architecture, hypothesis, methodology, results and literature |
+| [Audit report](audit/REPORT.md) | Setup, commands, corrections and hardware notes |
+| [Result summary](audit/results/summary.json) | Test metrics and per-seed training history |
+| [Per-window CSV](audit/results/per_window.csv) | Raw held-out prediction losses |
+| [Manifest](audit/results/manifest.json) | Experiment settings, data hash and split provenance |
+| [Test log](audit/tests.log) | Recorded automated test execution |
+
+This is an exploratory ML engineering and computational research project, not a published paper.
