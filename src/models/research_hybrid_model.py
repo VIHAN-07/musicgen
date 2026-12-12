@@ -218,6 +218,9 @@ class ResearchHybridMusicModel(keras.Model):
         self.final_dropout = layers.Dropout(dropout_rate)
         self.output_projection = layers.Dense(vocab_size)
         
+        self.attention_norms = [layers.LayerNormalization() for _ in self.transformer_layers]
+        self.ffn_norms = [layers.LayerNormalization() for _ in self.transformer_layers]
+
         # Feed-forward networks for transformer layers
         self.ffn_layers = []
         for i in range(num_layers // 2):
@@ -269,14 +272,14 @@ class ResearchHybridMusicModel(keras.Model):
             # Self-attention
             attn_output = attn_layer(
                 transformer_output, transformer_output,
-                attention_mask=combined_mask,
+                attention_mask=tf.equal(combined_mask[:, 0, :, :], 0),
                 training=training
             )
-            transformer_output = layers.LayerNormalization()(transformer_output + attn_output)
+            transformer_output = self.attention_norms[i](transformer_output + attn_output)
             
             # Feed-forward
             ffn_output = ffn_layer(transformer_output, training=training)
-            transformer_output = layers.LayerNormalization()(transformer_output + ffn_output)
+            transformer_output = self.ffn_norms[i](transformer_output + ffn_output)
         
         # Cross-attention between LSTM and Transformer
         cross_attn_output, attention_weights = self.cross_attention(
@@ -397,8 +400,9 @@ def create_research_model(vocab_size, **kwargs):
     # Compile with custom loss
     model.compile(
         optimizer=optimizer,
-        loss=MusicGenerationLoss(),
-        metrics=['accuracy', 'sparse_categorical_crossentropy']
+        loss=keras.losses.SparseCategoricalCrossentropy(from_logits=True),
+        metrics=[keras.metrics.SparseCategoricalAccuracy(name='accuracy'),
+                 keras.metrics.SparseCategoricalCrossentropy(from_logits=True, name='token_crossentropy')]
     )
     
     return model
